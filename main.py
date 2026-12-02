@@ -47,6 +47,8 @@ def build_line():
         raise ValueError("line must be a single line: no embedded newline")
     if not text.strip():
         raise ValueError("line must not be blank")
+    if text != text.strip():
+        raise ValueError("line must not have leading or trailing whitespace")
     # Invisible characters would pass the gate while hiding in the
     # judged text (a zero-width space is not a visible character, so
     # the line would look shorter than it is). Reject them, and any
