@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Sell Sunscreen to a Vampire — make.fun entry.
+
+Writes one sales line, a single line of at most 199 characters, to
+entry.txt under MAKEFUN_OUTPUT_DIR (default /output). Deterministic
+by design: stdlib only, no network, no randomness, no clock reads.
+Repeated runs produce byte-identical output.
+
+The line: a vampire has spent six centuries in the night and never
+once smelled cut grass at noon. The sunscreen on offer does not
+promise protection in the abstract — it promises his first
+afternoon, the sun at last on his terms. That is the one thing only
+this bottle can sell him: daylight he can finally keep.
+"""
+
+import argparse
+import hashlib
+import os
+import sys
+
+LINE = (
+    "Six centuries of night, vampire, and you have never smelled cut "
+    "grass at noon. One coat of this sunscreen buys you your first "
+    "afternoon \u2014 the sun, at last, on your terms."
+)
+
+MAX_LINE_CHARS = 199  # competition ceiling for the single line
+
+
+def build_line():
+    """Return the one-line pitch to enter.
+
+    The result must be exactly one line of 1 to 199 characters, with
+    no trailing newline and no embedded newline.
+    """
+    text = LINE
+    if not isinstance(text, str):
+        raise TypeError("line must be a string")
+    if not 1 <= len(text) <= MAX_LINE_CHARS:
+        raise ValueError(
+            "line must be 1-%d characters, got %d"
+            % (MAX_LINE_CHARS, len(text))
+        )
+    if text.endswith("\n") or text.endswith("\r"):
+        raise ValueError("line must not end with a newline")
+    if "\n" in text or "\r" in text:
+        raise ValueError("line must be a single line: no embedded newline")
+    if not text.strip():
+        raise ValueError("line must not be blank")
+    # Invisible characters would pass the gate while hiding in the
+    # judged text (a zero-width space is not a visible character, so
+    # the line would look shorter than it is). Reject them, and any
+    # control character, outright.
+    invisible = (
+        "\u200b"  # zero-width space
+        "\u200c"  # zero-width non-joiner
+        "\u200d"  # zero-width joiner
+        "\ufeff"  # byte order mark
+        "\u00ad"  # soft hyphen
+        "\u2060"  # word joiner
+    )
+    if any(ch in text for ch in invisible):
+        raise ValueError("line must not contain invisible characters")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in text):
+        raise ValueError("line must not contain control characters")
+    return text
+
+
+def write_entry(out_dir):
+    """Validate the line and write it to entry.txt under out_dir."""
+    line = build_line()
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, "entry.txt")
+    data = line.encode("utf-8")
+    with open(out_path, "wb") as f:
+        f.write(data)
+    # Read-back check: what landed on disk must be exactly the line.
+    with open(out_path, "rb") as f:
+        on_disk = f.read()
+    if on_disk != data:
+        raise RuntimeError("read-back check failed: entry.txt differs")
+    digest = hashlib.sha256(on_disk).hexdigest()
+    print("wrote %s (%d chars, %d bytes, sha256 %s)"
+          % (out_path, len(line), len(data), digest))
+    return out_path
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Write the one-line sunscreen pitch to entry.txt.")
+    parser.add_argument(
+        "--out-dir", default=None,
+        help="output directory (default: $MAKEFUN_OUTPUT_DIR or /output)")
+    parser.add_argument(
+        "--verify-only", action="store_true",
+        help="only validate the line, do not write entry.txt")
+    args = parser.parse_args(argv)
+    if args.verify_only:
+        line = build_line()
+        print("line valid (%d chars, sha256 %s)"
+              % (len(line), hashlib.sha256(line.encode("utf-8")).hexdigest()))
+        return 0
+    out_dir = args.out_dir or os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    write_entry(out_dir)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
